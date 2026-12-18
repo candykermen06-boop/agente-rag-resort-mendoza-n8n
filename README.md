@@ -6,17 +6,25 @@ Este sistema implementa un flujo de automatización inteligente en n8n que unifi
 DEFINICIÓN DEL CASO DE NEGOCIO Y CÁLCULO DEL ROI
 
 Proceso Automatizado
+
 En una empresa vitivinícola con un Resort privado en Mendoza que recibe clientes internacionales de distintas partes del mundo, la coordinación de visitas implica hoy un proceso manual, repetitivo y expuesto a errores operativos por parte del equipo de Account Managers (quienes realizan esta tarea en paralelo a sus responsabilidades comerciales principales).
+
 El flujo automatiza de punta a punta la gestión de visitas (Vineyard Tours, Blending Sessions y experiencias del resort):
+
 Ingesta dinámica de conocimiento (RAG): Actualización de políticas internas, horarios, ingreso de menores y traslados mediante un formulario web (Form Trigger) sin necesidad de editar el código ni el prompt.
+
 Recepción y análisis multilingüe: Lectura automática de correos entrantes (Gmail Trigger), detección del idioma del cliente (Español, Inglés o Portugués) y consulta de la base de conocimiento del establecimiento.
+
 Verificación de feriados y cupos en calendario: Consulta en tiempo real a la API oficial de feriados de Argentina (date.nager.at), validación del feriado provincial inamovible de Mendoza (25 de julio — Patrón Santiago) y revisión de ocupación en Google Calendar (días hábiles de lunes a viernes, franja de 09:00 a 17:00 hs, bloques de 1 hora por actividad y control estricto de un máximo de 2 clientes por día sin superposición horaria).
+
 Confirmación Human-in-the-Loop (HITL): Envío de una propuesta horaria personalizada en el idioma del cliente con botones interactivos (Confirmar / Solicitar cambio). Solo si el cliente confirma, el flujo agenda automáticamente el evento en Google Calendar; si solicita cambios, hay ambigüedades o no hay cupo, deriva el caso por correo al Account Manager.
 
 ¿Por qué es un buen candidato para RAG?
+
 Las condiciones operativas de un resort de viñedos (políticas de ingreso de menores, disponibilidad de traslados, horarios estacionales y protocolos de cada experiencia) requieren respuestas precisas basadas en documentación interna oficial. La arquitectura RAG garantiza que el agente responda únicamente con información verificada del establecimiento y permite actualizar el manual operativo en segundos cargando un nuevo archivo en el formulario.
 
 Cálculo del ROI Estimado (Tiempo Ahorrado vs. Costo de Implementación)
+
 • Situación Actual (Proceso Manual):
 • Volumen de demanda: ~15 solicitudes por semana (~60 solicitudes/mes).
 • Tiempo promedio por gestión: 30 minutos por visita (lectura, traducción, consulta de reglamentos, revisión cruzada de calendarios como WINE EDUCATION / AGRONOMÍA / Account Manager, intercambio de correos y carga manual).
@@ -31,10 +39,15 @@ CONFIGURACIÓN DEL WORKFLOW Y DECISIONES TÉCNICAS
 
 Entradas Múltiples (Disparadores)
 El workflow integra dos disparadores independientes:
+
 Formulario Carga Base (Form Trigger): Interfaz web para subir el archivo PDF/TXT con las políticas, horarios y preguntas frecuentes del resort para indexarlo en el Vector Store.
+
 Gmail Trigger: Monitorea la bandeja de entrada cada minuto filtrando correos relacionados con "Visita Resort" para iniciar el flujo de atención.
+
 Justificación de Infraestructura: Modelo en la Nube vs. Local (Ollama)
+
 Para esta etapa operativa se optó por un modelo en la nube (Google Gemini) en lugar de ejecutar un modelo local vía Ollama por tres motivos técnicos:
+
 Privacidad de datos: El agente consulta únicamente políticas generales del resort y datos básicos de coordinación de agenda, sin procesar datos bancarios, médicos ni información confidencial crítica de huéspedes.
 Costos operativos: El volumen inicial de consultas genera un bajo consumo de tokens, aprovechando el nivel gratuito/de bajo costo de la API de Gemini sin requerir inversión en servidores con GPU propia.
 Latencia y capacidad multilingüe: Los clientes internacionales esperan respuestas ágiles y redacción natural en español, inglés o portugués; un modelo en la nube ofrece tiempos de respuesta de pocos segundos y precisión superior en tool calling frente a modelos locales en computadoras estándar.
