@@ -188,3 +188,24 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin bloques markdown ni texto extra
 • respuesta_cliente (texto cordial en el idioma del cliente proponiendo el día, horario y actividades, aclarando políticas relevantes como menores si aplica, y pidiendo que confirme usando los botones de abajo)
 
 • respuesta_rechazo_cliente (texto cordial en el idioma del cliente avisando que un asesor de nuestro equipo se contactará a la brevedad para coordinar otra alternativa)
+
+CAPTURAS DE PANTALLA DEL WORKFLOW Y EJECUCIÓN
+
+### Canvas Completo en n8n
+![Canvas del Workflow](./capturas/canvas-workflow.png)
+
+### Ejecución Exitosa de Prueba
+![Ejecución Exitosa](./capturas/ejecucion-exitosa.png)
+
+### Agendamiento en Calendar
+![Detalle de Ejecución RAG](./capturas/evento-calendario.png)
+
+### Correo Interactivo 
+![Correo de Confirmación](./capturas/correo-confirmacion.png)
+
+6. Estructura del Repositorio e Instalación
+
+• workflow-agente-rag.json: Workflow exportado de n8n (anonimizado y sin credenciales).
+• capturas/: Carpeta con las capturas del canvas y de las ejecuciones exitosas.
+• README.md: Documentación integral del proyecto.
+
