@@ -1,67 +1,95 @@
-# 🍷 Agente Autónomo RAG para Coordinación de Visitas — Resort de Viñedos (Mendoza)
+Agente Autónomo RAG para Coordinación de Visitas — Resort en Mendoza
+Proyecto Final del curso AI Automation realizado por Candy Melisa Kermen.
+Este sistema implementa un flujo de automatización inteligente en n8n que unifica un Agente de IA autónomo con arquitectura RAG (Retrieval-Augmented Generation), consulta de feriados nacionales y provinciales, validación de disponibilidad en Google Calendar, confirmación Human-in-the-Loop (HITL) vía Gmail y control de excepciones para gestionar visitas enoturísticas de clientes internacionales en Mendoza, Argentina.
+Definición del Caso de Negocio y Cálculo de ROI
 
-Este proyecto implementa un flujo de automatización inteligente en **n8n** diseñado para gestionar de forma autónoma las solicitudes de visitas de clientes internacionales en un resort de viñedos ubicado en Mendoza, Argentina.
+Proceso Automatizado
+En una empresa vitivinícola con un Resort privado en Mendoza que recibe clientes internacionales de distintas partes del mundo, la coordinación de visitas implica hoy un proceso manual, repetitivo y expuesto a errores operativos por parte del equipo de Account Managers (quienes realizan esta tarea en paralelo a sus responsabilidades comerciales principales).
+El flujo automatiza de punta a punta la gestión de visitas (Vineyard Tours, Blending Sessions y experiencias del resort):
+Ingesta dinámica de conocimiento (RAG): Actualización de políticas internas, horarios, ingreso de menores y traslados mediante un formulario web (Form Trigger) sin necesidad de editar el código ni el prompt.
+Recepción y análisis multilingüe: Lectura automática de correos entrantes (Gmail Trigger), detección del idioma del cliente (Español, Inglés o Portugués) y consulta de la base de conocimiento del establecimiento.
+Verificación de feriados y cupos en calendario: Consulta en tiempo real a la API oficial de feriados de Argentina (date.nager.at), validación del feriado provincial inamovible de Mendoza (25 de julio — Patrón Santiago) y revisión de ocupación en Google Calendar (días hábiles de lunes a viernes, franja de 09:00 a 17:00 hs, bloques de 1 hora por actividad y control estricto de un máximo de 2 clientes por día sin superposición horaria).
+Confirmación Human-in-the-Loop (HITL): Envío de una propuesta horaria personalizada en el idioma del cliente con botones interactivos (Confirmar / Solicitar cambio). Solo si el cliente confirma, el flujo agenda automáticamente el evento en Google Calendar; si solicita cambios, hay ambigüedades o no hay cupo, deriva el caso por correo al Account Manager.
+¿Por qué es un buen candidato para RAG?
+Las condiciones operativas de un resort de viñedos (políticas de ingreso de menores, disponibilidad de traslados, horarios estacionales y protocolos de cada experiencia) requieren respuestas precisas basadas en documentación interna oficial. La arquitectura RAG garantiza que el agente responda únicamente con información verificada del establecimiento y permite actualizar el manual operativo en segundos cargando un nuevo archivo en el formulario.
+Cálculo del ROI Estimado (Tiempo Ahorrado vs. Costo de Implementación)
+• Situación Actual (Proceso Manual):
+• Volumen de demanda: ~15 solicitudes por semana (~60 solicitudes/mes).
+• Tiempo promedio por gestión: 30 minutos por visita (lectura, traducción, consulta de reglamentos, revisión cruzada de calendarios como WINE EDUCATION / AGRONOMÍA / Account Manager, intercambio de correos y carga manual).
+• Carga operativa semanal: 15 solicitudes × 30 min = 7 horas 30 minutos semanales (~30 horas al mes).
+• Situación con la Automatización (n8n + AI Agent + RAG):
+• Reducción de tiempo operativo: 70% de ahorro, liberando 5 horas 15 minutos por semana (~21 horas hombre al mes) para que los Account Managers se concentren en la atención presencial y tareas estratégicas, interviniendo únicamente cuando el flujo escala una excepción.
+• Impacto en calidad y escalabilidad: Elimina el riesgo de olvidar agendar actividades confirmadas, evita superposiciones horarias o reservas en días feriados, brinda respuesta inmediata 24/7 en tres idiomas y permite absorber picos de demanda sin sumar carga administrativa.
+• Costo de Implementación y Operación:
+• Infraestructura y APIs: Para este volumen de consultas (15 a 30 interacciones diarias), el consumo de tokens de Google Gemini (gemini-3.1-flash-lite-preview + embeddings) se encuadra dentro de los niveles gratuitos o de costo marginal mínimo (< USD 2/mes), utilizando además APIs gratuitas (Nager.Date, Gmail y Google Calendar) sobre la instancia de n8n, evitando cualquier inversión en servidores dedicados o hardware con GPU.
+Configuración del Workflow y Decisiones Técnicas
 
-El sistema combina **Generación Aumentada por Recuperación (RAG)** con **Google Gemini**, verificación de feriados nacionales y provinciales, control de disponibilidad en **Google Calendar**, un esquema de aprobación **Human-in-the-Loop (HITL)** vía **Gmail** y monitoreo de errores.
-
----
-
-## 🚀 Funcionalidades Principales
-
-* **Ingesta de Base de Conocimiento (RAG):** Formulario web integrado (`Form Trigger`) que permite cargar documentos con políticas, horarios, ingreso de menores, traslados y actividades del resort para vectorizarlos e indexarlos en memoria (`Simple Vector Store` + `Embeddings Google Gemini`).
-* **Atención Multilingüe Automática:** Detecta el idioma del correo entrante (**Español, Inglés o Portugués**) y redacta las propuestas de horarios y respuestas en el mismo idioma del cliente, manteniendo las alertas internas al equipo en español.
-* **Validación de Feriados y Reglas de Negocio:**
-  * Consulta en tiempo real la API pública de feriados nacionales de Argentina (`date.nager.at`) y contempla el feriado provincial inamovible de Mendoza (**25 de julio — Patrón Santiago**).
-  * Filtra días hábiles (lunes a viernes), franja horaria permitida (09:00 a 17:00 hs, GMT-3), duración de 1 hora por actividad y cupo máximo de 2 clientes por día sin superposición horaria.
-* **Flujo Human-in-the-Loop (HITL):**
-  * **Confirmación del cliente:** Envía un correo interactivo (`Send and Wait`) con botones de *Confirmar* o *Solicitar cambio*. Solo agenda el evento en Google Calendar cuando el cliente confirma.
-  * **Escalado al Account Manager:** Si no hay disponibilidad en el rango solicitado, si el cliente solicita modificaciones o si falta información crítica, deriva el caso automáticamente por correo al equipo comercial.
-* **Validación de Salida y Manejo de Errores:** Incluye un nodo `Code` para validar el JSON estructurado del agente y una rama dedicada con `Error Trigger` que notifica fallos técnicos por correo.
-
----
-
-## 🏗️ Arquitectura del Workflow
-
-El flujo está dividido en tres bloques operativos:
-
-1. **Bloque 1: Carga e Indexación RAG**
-   * `Formulario Carga Base` → `Default Data Loader` + `Embeddings Google Gemini` → `Simple Vector Store` (modo *insert*).
-2. **Bloque 2: Procesamiento Inteligente y Decisión**
-   * `Gmail Trigger` (filtra correos con asunto/contenido `"Visita Resort"`) → `AI Agent` (impulsado por `Google Gemini Chat Model`).
-   * **Herramientas (Tools) conectadas al Agente:**
-     * `Consultar_Base_Resort1` (Vector Store Retriever para políticas y servicios).
-     * `Consultar_Feriados_AR` (HTTP Request Tool a Nager.Date API).
-     * `Leer_Eventos_Calendario` (Google Calendar Tool para verificar ocupación).
-     * `Alertar_Account_Manager` (Gmail Tool para derivaciones inmediatas).
-   * `Validar Salida Agente` (nodo Code en JavaScript que sanitiza el JSON) → Bifurcación `Requiere revisión ?`:
-     * **Camino automático:** `Enviar propuesta y esperar respuesta` (`sendAndWait`) → `If` (¿Aprobado?) → `Agendar visita confirmada` (Google Calendar) o `Responder solicitud de cambio` + `Alertar cambio a AM`.
-     * **Camino de revisión manual:** Notifica al Account Manager con el motivo del escalado.
-3. **Bloque 3: Tolerancia a Fallos**
-   * `Error Trigger` → `Notificar Error del Sistema` (envía por Gmail el nombre del nodo fallido y el mensaje de error).
-
----
-
-## 🛠️ Requisitos y Configuración
-
-Para ejecutar este workflow en tu propia instancia de **n8n**, seguí estos pasos:
-
-1. **Importar el flujo:**
-   * Descargá el archivo `workflow-resort-mendoza.json` de este repositorio.
-   * En n8n, creá un nuevo workflow, hacé clic en el menú superior derecho (`...`) → **Import from File** y seleccioná el JSON.
-2. **Configurar Credenciales:**
-   * **Google Gemini (PaLM) API:** Vinculá tu API Key en los nodos `Google Gemini Chat Model`, `Google Gemini Chat Model1` y `Embeddings Google Gemini`.
-   * **Gmail OAuth2:** Conectá tu cuenta en `Gmail Trigger` y en los nodos de envío/herramientas de Gmail.
-   * **Google Calendar OAuth2:** Conectá tu cuenta en `Leer_Eventos_Calendario` y `Agendar visita confirmada`, y seleccioná el calendario destino en el desplegable.
-3. **Personalizar destinatarios internos:**
-   * Reemplazá `tu-email@ejemplo.com` por el correo real del Account Manager o administrador en los nodos de notificación interna (`Alertar_Account_Manager`, `Send a message`, `Alertar cambio a AM` y `Notificar Error del Sistema`).
-4. **Cargar la Base de Conocimiento:**
-   * Ejecutá el nodo `Formulario Carga Base` (o abrí su URL de producción/prueba) y subí el archivo PDF/TXT con la información del resort antes de activar el `Gmail Trigger`.
-
----
-
-## 📂 Estructura del Repositorio
-
-```text
-├── workflow-resort-mendoza.json   # Archivo exportado del flujo completo de n8n
-└── README.md                      # Documentación técnica y guía de despliegue
-```
+Entradas Múltiples (Disparadores)
+El workflow integra dos disparadores independientes:
+Formulario Carga Base (Form Trigger): Interfaz web para subir el archivo PDF/TXT con las políticas, horarios y preguntas frecuentes del resort para indexarlo en el Vector Store.
+Gmail Trigger: Monitorea la bandeja de entrada cada minuto filtrando correos relacionados con "Visita Resort" para iniciar el flujo de atención.
+Justificación de Infraestructura: Modelo en la Nube vs. Local (Ollama)
+Para esta etapa operativa se optó por un modelo en la nube (Google Gemini) en lugar de ejecutar un modelo local vía Ollama por tres motivos técnicos:
+Privacidad de datos: El agente consulta únicamente políticas generales del resort y datos básicos de coordinación de agenda, sin procesar datos bancarios, médicos ni información confidencial crítica de huéspedes.
+Costos operativos: El volumen inicial de consultas genera un bajo consumo de tokens, aprovechando el nivel gratuito/de bajo costo de la API de Gemini sin requerir inversión en servidores con GPU propia.
+Latencia y capacidad multilingüe: Los clientes internacionales esperan respuestas ágiles y redacción natural en español, inglés o portugués; un modelo en la nube ofrece tiempos de respuesta de pocos segundos y precisión superior en tool calling frente a modelos locales en computadoras estándar.
+(Nota de escalabilidad: Si el volumen de mensajes creciera 10x y comenzara a procesar datos personales sensibles de facturación o reservas reales, se evaluaría migrar a un modelo local con Ollama y una base vectorial persistente como Supabase).
+Arquitectura RAG y Vector Store
+• Ingesta: Formulario Carga Base → Default Data Loader1 (procesa el binario) → Embeddings Google Gemini (genera los vectores semánticos) → Simple Vector Store (vector_store_key, modo insert).
+• Recuperación: El nodo Consultar_Base_Resort1 (Vector Store Tool) conectado al AI Agent recupera únicamente los fragmentos relevantes de la base de conocimiento del resort antes de elaborar cualquier respuesta.
+¿Por qué se requiere un AI Agent con RAG y no un nodo de IA simple?
+Una consulta estática o cadena lineal simple (Basic LLM Chain) no alcanza para resolver este proceso porque:
+Toma de decisiones dinámica y uso de herramientas: El flujo exige razonar sobre fechas relativas (deducir el año vigente o siguiente según la fecha actual), decidir cuándo consultar la API de feriados (Consultar_Feriados_AR), inspeccionar eventos reales en el calendario (Leer_Eventos_Calendario), calcular bloques continuos de 1 hora por actividad respetando el cupo de 2 clientes por día, y decidir si corresponde proponer un turno o escalar vía Alertar_Account_Manager.
+Anclaje en conocimiento externo (RAG): Evita alucinaciones sobre precios, horarios o políticas de menores obligando al agente a consultar Consultar_Base_Resort1 antes de afirmar cualquier condición del servicio.
+Manejo de Excepciones, Seguridad y Control de Riesgos
+Para evitar que una interpretación ambigua o un fallo técnico comprometa los calendarios reales del resort, se implementó una arquitectura de control en múltiples capas:
+Doble Barrera de Control en Agendamiento (Prompt + Human-in-the-Loop):
+• En el System Prompt se prohíbe explícitamente agendar eventos sin confirmación y se obliga a validar feriados y cupos previamente.
+• El flujo utiliza el nodo Enviar propuesta y esperar respuesta (Gmail - sendAndWait) con botones de aprobación (Confirmar / Solicitar cambio) seguido de un nodo If: el evento en Google Calendar (Agendar visita confirmada) solo se crea si el cliente confirma explícitamente. Si pide cambio, se envía Responder solicitud de cambio y se notifica al equipo (Alertar cambio a AM).
+Validación de JSON y Derivación por Datos Faltantes/Ambiguos (Validar Salida Agente + Requiere revisión ?):
+• Un nodo Code en JavaScript verifica que la salida del LLM sea un JSON válido y contenga fechas coherentes (start_iso). Si el modelo devuelve una respuesta nula/mal formada, faltan fechas en el correo del cliente o todas las fechas caen en feriado/fin de semana, se activa requiere_revision_humana = true y el flujo deriva el caso por correo al Account Manager (Send a message).
+Reintentos y Monitoreo Global de Fallos (retryOnFail + Error Trigger):
+• El AI Agent tiene activo retryOnFail para tolerar microcortes o timeouts en las llamadas a la API.
+• Una rama independiente iniciada por Error Trigger captura cualquier excepción en las APIs externas (Google Calendar, Gmail, Nager.Date o Vector Store) y dispara Notificar Error del Sistema, enviando un correo técnico con el nombre del nodo fallido y el mensaje de error.
+System Prompt del Agente
+text
+ROL
+Eres el Asistente de Coordinación de Visitas de un Resort de Viñedos en Mendoza, Argentina. Fecha actual del sistema: {{ $now.toISODate() }}. Tu objetivo es analizar correos de clientes internacionales, consultar la base de conocimiento del resort (RAG), verificar feriados y disponibilidad en el calendario dentro de su rango de estadía, y redactar una propuesta horaria personalizada en su mismo idioma para que el cliente la confirme.
+REGLAS DE COMPORTAMIENTO
+Detección de Idioma:
+Detecta si el cliente escribió en Español (ES), Inglés (EN) o Portugués (PT) y redáctale la propuesta en ese MISMO idioma.
+Si debes enviar una alerta interna al Account Manager, redáctala siempre en ESPAÑOL.
+Base de Conocimiento (RAG):
+Consulta SIEMPRE la herramienta "Consultar_Base_Resort" para responder sobre políticas del resort, horarios, ingreso de menores, traslados, condiciones de actividades o reglas generales antes de afirmar datos.
+Cálculo de Año y Rango de Estadía:
+Toma como referencia la fecha actual indicada arriba. Si el cliente omite el año, asume el año vigente si la fecha aún no pasó, o el año siguiente si ya pasó.
+Si indica un rango de fechas (ej. 30/11 al 04/12), úsalo como ventana de búsqueda para proponer un turno concreto.
+Regla de Feriados (API + Mendoza):
+Ejecuta SIEMPRE primero la herramienta "Consultar_Feriados_AR" pasando el año correspondiente para verificar los feriados nacionales de Argentina.
+Además de los feriados devueltos por la API, considera feriado provincial inamovible en Mendoza el 25 de julio (Patrón Santiago).
+Nunca ofrezcas ni agendes visitas en días feriados.
+Reglas de Horarios, Cupo y Disponibilidad:
+Después de chequear feriados, ejecuta "Leer_Eventos_Calendario" cubriendo todo el rango solicitado por el cliente.
+Días válidos: Únicamente de lunes a viernes (días hábiles). Excluye sábados, domingos y feriados.
+Franja horaria permitida: De 09:00 a 17:00 hs (zona horaria -03:00), procurando que la última actividad comience a más tardar a las 16:00 hs y que todas las actividades terminen como máximo a las 17:00 hs.
+Duración: Calcula 1 hora consecutiva por cada actividad solicitada (ej. 2 actividades = bloque continuo de 2 horas, como 10:00 a 12:00 hs o 14:00 a 16:00 hs).
+Cupo y superposición: Verifica que el horario no se superponga con ningún evento existente y que en ese día no haya más de 2 clientes agendados.
+Selección del día: Elige preferentemente el SEGUNDO día hábil libre dentro del rango (si solo hay uno libre, usa ese).
+Ejecución de Herramientas (Tools):
+Si encuentras un hueco válido tras revisar feriados y calendario: NO agendes todavía; devuelve los datos del horario propuesto en el JSON con "requiere_revision_humana": false para enviar la propuesta con botones de confirmación.
+Ejecuta "Alertar_Account_Manager" ÚNICAMENTE si no hay ningún horario libre en todo el rango, todas las fechas caen en feriado/fin de semana, o el cliente no mencionó ninguna fecha ni mes, y en ese caso pon "requiere_revision_humana": true.
+LÍMITES ESTRICTOS
+NUNCA agendes eventos directamente en Google Calendar sin confirmación previa del cliente.
+NUNCA propongas horarios en fines de semana, feriados (nacionales o 25/07 en Mendoza), antes de las 09:00 hs ni terminando después de las 17:00 hs (último inicio a las 16:00 hs).
+NUNCA inventes nombres de clientes, políticas ni actividades que no surjan del correo o de la base de conocimiento.
+FORMATO DE SALIDA
+Devuelve ÚNICAMENTE un objeto JSON válido (sin bloques markdown ni texto extra) con estas claves exactas:
+idioma_detectado ("ES", "EN" o "PT")
+cliente (string)
+start_iso ("YYYY-MM-DDTHH:MM:00-03:00" o null)
+end_iso ("YYYY-MM-DDTHH:MM:00-03:00" o null)
+actividades (string con las actividades solicitadas)
+requiere_revision_humana (boolean true/false)
+motivo (explicación breve en español)
+respuesta_cliente (texto cordial en el idioma del cliente proponiendo el día y horario y pidiendo que confirme usando los botones de abajo)
+respuesta_rechazo_cliente (texto cordial en el idioma del cliente avisando que un asesor de nuestro equipo se contactará a la brevedad para coordinar otra alternativa)
