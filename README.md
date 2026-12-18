@@ -1,7 +1,9 @@
 Agente Autónomo RAG para Coordinación de Visitas — Resort en Mendoza
-Proyecto Final del curso AI Automation realizado por Candy Melisa Kermen.
+Proyecto Final del curso AI Automation - Candy Kermen
+
 Este sistema implementa un flujo de automatización inteligente en n8n que unifica un Agente de IA autónomo con arquitectura RAG (Retrieval-Augmented Generation), consulta de feriados nacionales y provinciales, validación de disponibilidad en Google Calendar, confirmación Human-in-the-Loop (HITL) vía Gmail y control de excepciones para gestionar visitas enoturísticas de clientes internacionales en Mendoza, Argentina.
-Definición del Caso de Negocio y Cálculo de ROI
+
+DEFINICIÓN DEL CASO DE NEGOCIO Y CÁLCULO DEL ROI
 
 Proceso Automatizado
 En una empresa vitivinícola con un Resort privado en Mendoza que recibe clientes internacionales de distintas partes del mundo, la coordinación de visitas implica hoy un proceso manual, repetitivo y expuesto a errores operativos por parte del equipo de Account Managers (quienes realizan esta tarea en paralelo a sus responsabilidades comerciales principales).
@@ -10,8 +12,10 @@ Ingesta dinámica de conocimiento (RAG): Actualización de políticas internas, 
 Recepción y análisis multilingüe: Lectura automática de correos entrantes (Gmail Trigger), detección del idioma del cliente (Español, Inglés o Portugués) y consulta de la base de conocimiento del establecimiento.
 Verificación de feriados y cupos en calendario: Consulta en tiempo real a la API oficial de feriados de Argentina (date.nager.at), validación del feriado provincial inamovible de Mendoza (25 de julio — Patrón Santiago) y revisión de ocupación en Google Calendar (días hábiles de lunes a viernes, franja de 09:00 a 17:00 hs, bloques de 1 hora por actividad y control estricto de un máximo de 2 clientes por día sin superposición horaria).
 Confirmación Human-in-the-Loop (HITL): Envío de una propuesta horaria personalizada en el idioma del cliente con botones interactivos (Confirmar / Solicitar cambio). Solo si el cliente confirma, el flujo agenda automáticamente el evento en Google Calendar; si solicita cambios, hay ambigüedades o no hay cupo, deriva el caso por correo al Account Manager.
+
 ¿Por qué es un buen candidato para RAG?
 Las condiciones operativas de un resort de viñedos (políticas de ingreso de menores, disponibilidad de traslados, horarios estacionales y protocolos de cada experiencia) requieren respuestas precisas basadas en documentación interna oficial. La arquitectura RAG garantiza que el agente responda únicamente con información verificada del establecimiento y permite actualizar el manual operativo en segundos cargando un nuevo archivo en el formulario.
+
 Cálculo del ROI Estimado (Tiempo Ahorrado vs. Costo de Implementación)
 • Situación Actual (Proceso Manual):
 • Volumen de demanda: ~15 solicitudes por semana (~60 solicitudes/mes).
@@ -22,7 +26,8 @@ Cálculo del ROI Estimado (Tiempo Ahorrado vs. Costo de Implementación)
 • Impacto en calidad y escalabilidad: Elimina el riesgo de olvidar agendar actividades confirmadas, evita superposiciones horarias o reservas en días feriados, brinda respuesta inmediata 24/7 en tres idiomas y permite absorber picos de demanda sin sumar carga administrativa.
 • Costo de Implementación y Operación:
 • Infraestructura y APIs: Para este volumen de consultas (15 a 30 interacciones diarias), el consumo de tokens de Google Gemini (gemini-3.1-flash-lite-preview + embeddings) se encuadra dentro de los niveles gratuitos o de costo marginal mínimo (< USD 2/mes), utilizando además APIs gratuitas (Nager.Date, Gmail y Google Calendar) sobre la instancia de n8n, evitando cualquier inversión en servidores dedicados o hardware con GPU.
-Configuración del Workflow y Decisiones Técnicas
+
+CONFIGURACIÓN DEL WORKFLOW Y DECISIONES TÉCNICAS
 
 Entradas Múltiples (Disparadores)
 El workflow integra dos disparadores independientes:
@@ -34,14 +39,18 @@ Privacidad de datos: El agente consulta únicamente políticas generales del res
 Costos operativos: El volumen inicial de consultas genera un bajo consumo de tokens, aprovechando el nivel gratuito/de bajo costo de la API de Gemini sin requerir inversión en servidores con GPU propia.
 Latencia y capacidad multilingüe: Los clientes internacionales esperan respuestas ágiles y redacción natural en español, inglés o portugués; un modelo en la nube ofrece tiempos de respuesta de pocos segundos y precisión superior en tool calling frente a modelos locales en computadoras estándar.
 (Nota de escalabilidad: Si el volumen de mensajes creciera 10x y comenzara a procesar datos personales sensibles de facturación o reservas reales, se evaluaría migrar a un modelo local con Ollama y una base vectorial persistente como Supabase).
+
 Arquitectura RAG y Vector Store
 • Ingesta: Formulario Carga Base → Default Data Loader1 (procesa el binario) → Embeddings Google Gemini (genera los vectores semánticos) → Simple Vector Store (vector_store_key, modo insert).
 • Recuperación: El nodo Consultar_Base_Resort1 (Vector Store Tool) conectado al AI Agent recupera únicamente los fragmentos relevantes de la base de conocimiento del resort antes de elaborar cualquier respuesta.
+
 ¿Por qué se requiere un AI Agent con RAG y no un nodo de IA simple?
 Una consulta estática o cadena lineal simple (Basic LLM Chain) no alcanza para resolver este proceso porque:
 Toma de decisiones dinámica y uso de herramientas: El flujo exige razonar sobre fechas relativas (deducir el año vigente o siguiente según la fecha actual), decidir cuándo consultar la API de feriados (Consultar_Feriados_AR), inspeccionar eventos reales en el calendario (Leer_Eventos_Calendario), calcular bloques continuos de 1 hora por actividad respetando el cupo de 2 clientes por día, y decidir si corresponde proponer un turno o escalar vía Alertar_Account_Manager.
 Anclaje en conocimiento externo (RAG): Evita alucinaciones sobre precios, horarios o políticas de menores obligando al agente a consultar Consultar_Base_Resort1 antes de afirmar cualquier condición del servicio.
-Manejo de Excepciones, Seguridad y Control de Riesgos
+
+MANEJO DE EXCEPCIONES, SEGURIDAD Y CONTROL DE RIESGOS
+
 Para evitar que una interpretación ambigua o un fallo técnico comprometa los calendarios reales del resort, se implementó una arquitectura de control en múltiples capas:
 Doble Barrera de Control en Agendamiento (Prompt + Human-in-the-Loop):
 • En el System Prompt se prohíbe explícitamente agendar eventos sin confirmación y se obliga a validar feriados y cupos previamente.
@@ -51,7 +60,9 @@ Validación de JSON y Derivación por Datos Faltantes/Ambiguos (Validar Salida A
 Reintentos y Monitoreo Global de Fallos (retryOnFail + Error Trigger):
 • El AI Agent tiene activo retryOnFail para tolerar microcortes o timeouts en las llamadas a la API.
 • Una rama independiente iniciada por Error Trigger captura cualquier excepción en las APIs externas (Google Calendar, Gmail, Nager.Date o Vector Store) y dispara Notificar Error del Sistema, enviando un correo técnico con el nombre del nodo fallido y el mensaje de error.
-System Prompt del Agente
+
+SYSTEM PROMPT DEL AGENTE
+
 text
 ROL
 Eres el Asistente de Coordinación de Visitas de un Resort de Viñedos en Mendoza, Argentina. Fecha actual del sistema: {{ $now.toISODate() }}. Tu objetivo es analizar correos de clientes internacionales, consultar la base de conocimiento del resort (RAG), verificar feriados y disponibilidad en el calendario dentro de su rango de estadía, y redactar una propuesta horaria personalizada en su mismo idioma para que el cliente la confirme.
