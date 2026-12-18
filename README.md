@@ -206,9 +206,3 @@ CAPTURAS DE PANTALLA DEL WORKFLOW Y EJECUCIÓN
 ![Evento en Calendar](./evento-calendario.png.png)
 
 
-6. Estructura del Repositorio e Instalación
-
-• workflow-agente-rag.json: Workflow exportado de n8n (anonimizado y sin credenciales).
-• capturas/: Carpeta con las capturas del canvas y de las ejecuciones exitosas.
-• README.md: Documentación integral del proyecto.
-
