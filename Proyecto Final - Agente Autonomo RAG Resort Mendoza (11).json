@@ -1,0 +1,738 @@
+{
+  "name": "Proyecto Final - Agente Autonomo RAG Resort Mendoza",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Cargar Base de Conocimiento del Resort",
+        "formDescription": "Subí el archivo con las políticas, horarios, actividades y FAQs del resort para indexarlo en el Vector Store.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Archivo Base",
+              "fieldType": "file",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -496,
+        -80
+      ],
+      "id": "845ceb9c-c506-484a-97c1-2439c0968083",
+      "name": "Formulario Carga Base",
+      "webhookId": "45ae1550-e334-4569-a8db-e18f6e22e1cc"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        192
+      ],
+      "id": "182887d3-a497-4cd6-8c20-7fa9f1bfd62d",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s87fmOGOjXTqkXE5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        352
+      ],
+      "id": "ff43fc60-c741-4254-bdc0-ad1ccb379f8b",
+      "name": "Consultar_Base_Resort"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "Visita Resort"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        80,
+        -80
+      ],
+      "id": "d5736d16-e592-4cf8-8dc8-e279692e591c",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Remitente: {{ $json.From }}\nAsunto: {{ $json.Subject }}\nMensaje del cliente: {{ $json.snippet || $json.text }}\n",
+        "options": {
+          "systemMessage": "=# ROL\nEres el Asistente de Coordinación de Visitas de un Resort de Viñedos en Mendoza, Argentina. Fecha actual del sistema: {{ $now.toISODate() }}. Tu objetivo es analizar correos de clientes internacionales, consultar la base de conocimiento del resort (RAG), verificar feriados y disponibilidad en el calendario dentro de su rango de estadía, y redactar una propuesta horaria personalizada en su mismo idioma para que el cliente la confirme.\n\nREGLAS DE COMPORTAMIENTO\n\n1. Detección de Idioma:\n\t• Detecta si el cliente escribió en Español (ES), Inglés (EN) o Portugués (PT) y redáctale la propuesta en ese MISMO idioma.\n\t• Si debes enviar una alerta interna al Account Manager, redáctala siempre en ESPAÑOL.\n2. Base de Conocimiento (RAG):\n\t• Consulta SIEMPRE la herramienta \"Consultar_Base_Resort1\" para responder sobre políticas del resort, horarios, ingreso de menores, traslados, condiciones de actividades o reglas generales antes de afirmar datos.\n\t• Si el cliente menciona que viaja con niños o menores, aplica directamente lo que indica la base de conocimiento (e inclúyelo como aclaración amable en la propuesta si corresponde) sin derivar a revisión humana por ese motivo.\n3. Cálculo de Año y Rango de Estadía:\n\t• Toma como referencia la fecha actual indicada arriba. Si el cliente omite el año, asume el año vigente si la fecha aún no pasó, o el año siguiente si ya pasó.\n\t• Si indica un rango de fechas (ej. 30/11 al 04/12), úsalo como ventana de búsqueda para proponer un turno concreto.\n4. Regla de Feriados (API + Mendoza):\n\t• Ejecuta SIEMPRE primero la herramienta \"Consultar_Feriados_AR\" pasando el año correspondiente para verificar los feriados nacionales de Argentina.\n\t• Además de los feriados devueltos por la API, considera feriado provincial inamovible en Mendoza el 25 de julio (Patrón Santiago).\n\t• Nunca ofrezcas ni agendes visitas en días feriados.\n5. Reglas de Actividades, Horarios, Cupo y Disponibilidad:\n\t• Actividades obligatorias por defecto: Si el cliente avisa que visitará el resort o Mendoza pero NO especifica qué actividades quiere realizar, asume SIEMPRE por defecto que realizará las dos actividades mandatorias de toda visita: \"Visita al Viñedo y Blending Session\" (bloque continuo de 2 horas). Nunca derives a revisión humana por falta de mención de actividades.\n\t• Después de chequear feriados, ejecuta \"Leer_Eventos_Calendario\" cubriendo todo el rango solicitado por el cliente.\n\t• Días válidos: Únicamente de lunes a viernes (días hábiles). Excluye sábados, domingos y feriados.\n\t• Franja horaria permitida: De 09:00 a 17:00 hs (zona horaria -03:00), procurando que la última actividad comience a más tardar a las 16:00 hs y que todas las actividades terminen como máximo a las 17:00 hs.\n\t• Duración: Calcula 1 hora consecutiva por cada actividad (por defecto, las 2 actividades mandatorias = bloque continuo de 2 horas, como 10:00 a 12:00 hs o 14:00 a 16:00 hs).\n\t• Cupo y superposición: Verifica que el horario no se superponga con ningún evento existente y que en ese día no haya más de 2 clientes agendados.\n\t• Selección del día: Elige preferentemente el SEGUNDO día hábil libre dentro del rango (si solo hay uno libre, usa ese).\n6. Ejecución de Herramientas (Tools):\n\t• Si encuentras un hueco válido tras revisar feriados y calendario: NO agendes todavía; devuelve los datos del horario propuesto en el JSON con \"requiere_revision_humana\": false para enviar la propuesta con botones de confirmación.\n\t• Ejecuta \"Alertar_Account_Manager\" ÚNICAMENTE si no hay ningún horario libre en todo el rango, todas las fechas caen en feriado/fin de semana, o el cliente no mencionó ninguna fecha ni mes, y en ese caso pon \"requiere_revision_humana\": true.\n\nLÍMITES ESTRICTOS\n\n• NUNCA agendes eventos directamente en Google Calendar sin confirmación previa del cliente.\n• NUNCA propongas horarios en fines de semana, feriados (nacionales o 25/07 en Mendoza), antes de las 09:00 hs ni terminando después de las 17:00 hs (último inicio a las 16:00 hs).\n• NUNCA inventes nombres de clientes, políticas ni actividades extra que no surjan del correo, de las actividades mandatorias por defecto o de la base de conocimiento.\n\nFORMATO DE SALIDA\n\nDevuelve ÚNICAMENTE un objeto JSON válido (sin bloques markdown ni texto extra) con estas claves exactas:\n• idioma_detectado (\"ES\", \"EN\" o \"PT\")\n• cliente (string)\n• start_iso (\"YYYY-MM-DDTHH:MM:00-03:00\" o null)\n• end_iso (\"YYYY-MM-DDTHH:MM:00-03:00\" o null)\n• actividades (string con las actividades; usa \"Visita al Viñedo y Blending Session\" si el cliente no especificó otras)\n• requiere_revision_humana (boolean true/false)\n• motivo (explicación breve en español)\n• respuesta_cliente (texto cordial en el idioma del cliente proponiendo el día, horario y actividades, aclarando políticas relevantes como menores si aplica, y pidiendo que confirme usando los botones de abajo)\n• respuesta_rechazo_cliente (texto cordial en el idioma del cliente avisando que un asesor de nuestro equipo se contactará a la brevedad para coordinar otra alternativa)"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        -80
+      ],
+      "id": "513d85c0-41be-42e8-bd97-06e8e00afd8f",
+      "name": "AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "modelName": "=models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        160
+      ],
+      "id": "5a6d4e9c-b8fc-408d-8f96-c2afa40837a3",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s87fmOGOjXTqkXE5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "candykermen06@gmail.com",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        176
+      ],
+      "id": "71a9441c-944f-494f-ba89-925f6035dc58",
+      "name": "Alertar_Account_Manager",
+      "webhookId": "b1c9c796-65bd-4db4-b5b1-8ad7643ba26c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.output || '';\nconst match = raw.match(/\\{[\\s\\S]*\\}/);\nlet parsed;\n\ntry {\n  parsed = match ? JSON.parse(match[0]) : null;\n} catch (e) {\n  parsed = null;\n}\n\nif (!parsed || typeof parsed !== 'object') {\n  return [{\n    json: {\n      valid_json: false,\n      requiere_revision_humana: true,\n      motivo: 'La salida del agente no pudo parsearse como JSON válido',\n      cliente: 'Cliente',\n      start_iso: null,\n      end_iso: null,\n      actividades: '',\n      respuesta_cliente: '',\n      respuesta_rechazo_cliente: ''\n    }\n  }];\n}\n\nconst needsReview = Boolean(parsed.requiere_revision_humana) || !parsed.start_iso;\n\nreturn [{\n  json: {\n    valid_json: true,\n    ...parsed,\n    requiere_revision_humana: needsReview\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -80
+      ],
+      "id": "551f5a7b-f2c1-41ba-9dd2-4b07b5326d82",
+      "name": "Validar Salida Agente"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a1b2c3d4-1111-2222-3333-444455556666",
+              "leftValue": "={{ $json.requiere_revision_humana }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        -80
+      ],
+      "id": "c48bbff4-d5b7-44e3-8abe-da98a26639b9",
+      "name": "Requiere revisión ?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "23e5071a-ac94-4405-82fe-3054e46b4ca1",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -80
+      ],
+      "id": "2636c86c-65e0-43aa-9e65-20a8f5e8be2e",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('Gmail Trigger').item.json.From }}",
+        "subject": "={{ \"Propuesta de Visita al Resort / Resort Visit Proposal - \" + $('Validar Salida Agente').item.json.cliente }}",
+        "message": "={{ $('Validar Salida Agente').item.json.respuesta_cliente }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Confirmar / Confirm",
+            "disapproveLabel": "Solicitar cambio / Request change"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        -96
+      ],
+      "id": "18258085-7d9d-4faa-a373-e7fa14655a98",
+      "name": "Enviar propuesta y esperar respuesta",
+      "webhookId": "e9ccdf3c-9d21-42d6-ae8b-05054ff2da10",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "e63ce5fe7f71950c7c4fb7dac792f520bb5e1a21f962bfecc86c2ddc4c78f290@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "WINE EDUCATION"
+        },
+        "start": "={{ $('Validar Salida Agente').item.json.start_iso }}",
+        "end": "={{ $('Validar Salida Agente').item.json.end_iso }}",
+        "additionalFields": {
+          "summary": "={{ \"VISITA CONFIRMADA - \" + $('Validar Salida Agente').item.json.cliente + \" (\" + $('Validar Salida Agente').item.json.actividades + \")\" }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        -144
+      ],
+      "id": "bfa91979-677c-4f10-b7f8-fd204dcc8951",
+      "name": "Agendar visita confirmada",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "hTOomm8plzkbVgof",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Gmail Trigger').item.json.From }}",
+        "subject": "={{ \"Re: \" + $('Gmail Trigger').item.json.Subject }}",
+        "message": "={{ $('Validar Salida Agente').item.json.respuesta_rechazo_cliente }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        48
+      ],
+      "id": "b36542cf-dba9-4d44-9f5b-00835ef60994",
+      "name": "Responder solicitud de cambio",
+      "webhookId": "2a54878c-c2aa-4481-a810-74236a71ba9e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "candykermen06@gmail.com",
+        "subject": "={{ \"⚠️ Cliente solicita cambio de propuesta - \" + $('Validar Salida Agente').item.json.cliente }}",
+        "message": "={{ \"Hola equipo,\\n\\nEl cliente \" + $('Validar Salida Agente').item.json.cliente + \" (\" + $('Gmail Trigger').item.json.From + \") rechazó la propuesta inicial (\" + $('Validar Salida Agente').item.json.start_iso + \") y solicitó una alternativa.\\n\\nPor favor, contactarlo a la brevedad para coordinar manualmente.\" }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        48
+      ],
+      "id": "caa02624-f582-4f09-8117-98f541ffd4c5",
+      "name": "Alertar cambio a AM",
+      "webhookId": "f58a7ca9-aba1-4631-937e-bf07d8bae5cb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://date.nager.at/api/v3/PublicHolidays/' + $fromAI('year', 'Año de la visita en formato de 4 dígitos YYYY (ej. 2026, 2027, 2028)', 'string') + '/AR' }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        176
+      ],
+      "id": "162695dd-280f-4cdf-a7e4-50a50a5ebfe0",
+      "name": "Consultar_Feriados_AR"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "e63ce5fe7f71950c7c4fb7dac792f520bb5e1a21f962bfecc86c2ddc4c78f290@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "WINE EDUCATION"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('After', ``, 'string') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Before', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        496,
+        176
+      ],
+      "id": "b4cec6b6-1a29-4763-b87f-459a091667df",
+      "name": "Leer_Eventos_Calendario",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "hTOomm8plzkbVgof",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        16,
+        640
+      ],
+      "id": "c1a1469e-4f5e-478e-ba15-6a31e75454fc",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "sendTo": "candykermen06@gmail.com",
+        "subject": "={{ \"⚠️ Error en Workflow Resort - \" + ($json.execution?.lastNodeExecuted || \"Nodo desconocido\") }}",
+        "message": "={{ \"Ocurrió un error en el workflow \" + ($json.workflow?.name || \"Resort\") + \".\\nNodo: \" + ($json.execution?.lastNodeExecuted || \"N/A\") + \".\\nDetalle: \" + ($json.execution?.error?.message || \"Sin detalle\") }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        256,
+        640
+      ],
+      "id": "b7edc0b1-656a-4fc1-848e-dc89e894c21c",
+      "name": "Notificar Error del Sistema",
+      "webhookId": "99887766-aabb-ccdd-eeff-112233445566",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        -320,
+        -80
+      ],
+      "id": "23aa3d97-4c80-4876-8600-561669f3c8f4",
+      "name": "Simple Vector Store"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        -64,
+        80
+      ],
+      "id": "1bcad8a0-4fe0-44ee-ab96-2f71665ff76c",
+      "name": "Default Data Loader1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        544,
+        576
+      ],
+      "id": "5c28bac7-9456-4dc3-a4d7-3dffec36f0f1",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "s87fmOGOjXTqkXE5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "candykermen06@gmail.com",
+        "subject": "={{ \"⚠️ Revisión manual requerida - \" + ($('Validar Salida Agente').item.json.cliente || \"Cliente\") }}",
+        "message": "={{ \"Motivo: \" + ($('Validar Salida Agente').item.json.motivo || \"Revisión de fechas/cupo\") + \"\\nRemitente: \" + ($('Gmail Trigger').item.json.From || \"\") + \"\\nAsunto original: \" + ($('Gmail Trigger').item.json.Subject || \"\") }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        976,
+        144
+      ],
+      "id": "beed521c-ac62-40de-8d14-fa2c71286952",
+      "name": "Send a message",
+      "webhookId": "50474d8b-2474-4069-ae6d-c801e0166602",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "EyVl9dnKI2c8luMd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Consulta políticas, horarios, ingreso de menores, traslados y actividades del resort de viñedos en Mendoza"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        368
+      ],
+      "id": "5e3b09a8-8d04-487f-8928-fff5ff053fcc",
+      "name": "Consultar_Base_Resort1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Consultar_Base_Resort",
+            "type": "ai_embedding",
+            "index": 0
+          },
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar_Base_Resort": {
+      "ai_tool": [
+        []
+      ],
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Consultar_Base_Resort1",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alertar_Account_Manager": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Validar Salida Agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Salida Agente": {
+      "main": [
+        [
+          {
+            "node": "Requiere revisión ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requiere revisión ?": {
+      "main": [
+        [
+          {
+            "node": "Enviar propuesta y esperar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Agendar visita confirmada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder solicitud de cambio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar propuesta y esperar respuesta": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder solicitud de cambio": {
+      "main": [
+        [
+          {
+            "node": "Alertar cambio a AM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar_Feriados_AR": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer_Eventos_Calendario": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notificar Error del Sistema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formulario Carga Base": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader1": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Consultar_Base_Resort1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar_Base_Resort1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6682133c-42b3-40ac-b623-f8fe2e0cae28",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c8bb66bb38b946578e96bfba641b7ae48ac8f75596709bbb75fc95b46b0e8ab8"
+  },
+  "nodeGroups": [],
+  "id": "NiSEDsmVmmLULBbi",
+  "tags": []
+}
