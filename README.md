@@ -191,17 +191,20 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin bloques markdown ni texto extra
 
 CAPTURAS DE PANTALLA DEL WORKFLOW Y EJECUCIÓN
 
+## 5. Capturas de Pantalla del Workflow y Ejecución
+
 ### Canvas Completo en n8n
-![Canvas del Workflow](./capturas/canvas-workflow.png)
+![Canvas del Workflow](./canvas-workflow.png.png)
 
 ### Ejecución Exitosa de Prueba
-![Ejecución Exitosa](./capturas/ejecucion-exitosa.png)
+![Ejecución Exitosa](./ejecucion-exitosa.png.png)
 
-### Agendamiento en Calendar
-![Detalle de Ejecución RAG](./capturas/evento-calendario.png)
+### Correo Interactivo de Confirmación
+![Correo de Confirmación](./correo-confirmacion.png.png)
 
-### Correo Interactivo 
-![Correo de Confirmación](./capturas/correo-confirmacion.png)
+### Evento Agendado en Google Calendar
+![Evento en Calendar](./evento-calendario.png.png)
+
 
 6. Estructura del Repositorio e Instalación
 
